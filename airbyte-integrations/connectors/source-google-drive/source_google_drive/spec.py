@@ -85,6 +85,16 @@ class ServiceAccountCredentials(BaseModel):
     )
 
 
+class TasProxyCredentials(BaseModel):
+    class Config(OneOfOptionConfig):
+        title = "TheAdSpend broker proxy"
+        discriminator = "auth_type"
+        extra = "forbid"
+
+    auth_type: Literal["TAS Proxy"] = Field("TAS Proxy", const=True)
+    proxy_token: str = Field(title="TAS proxy token", airbyte_secret=True, repr=False)
+
+
 class SourceGoogleDriveSpec(AbstractFileBasedSpec, BaseModel):
     class Config:
         title = "Google Drive Source Spec"
@@ -115,8 +125,11 @@ class SourceGoogleDriveSpec(AbstractFileBasedSpec, BaseModel):
         group="advanced",
     )
 
-    credentials: Union[OAuthCredentials, ServiceAccountCredentials] = Field(
-        title="Authentication", description="Credentials for connecting to the Google Drive API", discriminator="auth_type", type="object"
+    credentials: Union[OAuthCredentials, ServiceAccountCredentials, TasProxyCredentials] = Field(
+        title="Authentication",
+        description="Credentials for Google Drive or the TheAdSpend broker proxy",
+        discriminator="auth_type",
+        type="object",
     )
 
     @classmethod

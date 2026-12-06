@@ -25,7 +25,8 @@ from airbyte_cdk.sources.file_based.remote_file import RemoteFile
 from source_google_drive.utils import get_folder_id
 
 from .exceptions import ErrorDownloadingFile, ErrorFetchingMetadata
-from .spec import SourceGoogleDriveSpec
+from .spec import SourceGoogleDriveSpec, TasProxyCredentials
+from .tas_transport import TasTransport
 
 
 FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
@@ -112,12 +113,17 @@ class SourceGoogleDriveStreamReader(AbstractFileBasedStreamReader):
         assert isinstance(value, SourceGoogleDriveSpec)
         self._config = value
 
-    def _build_google_service(self, service_name: str, version: str, scopes: List[str] = None):
+    def _build_google_service(self, service_name: str, version: str, scopes: Optional[List[str]] = None):
         if self.config is None:
             # We shouldn't hit this; config should always get set before attempting to
             # list or read files.
             raise ValueError(f"Source config is missing; cannot create the Google {service_name} client.")
         try:
+            if isinstance(self.config.credentials, TasProxyCredentials):
+                if (service_name, version) != ("drive", "v3"):
+                    raise ValueError("TAS proxy supports only the Drive v3 client")
+                transport = TasTransport(os.environ.get("AIRBYTE_AUTH_PROXY_ORIGIN", ""), self.config.credentials.proxy_token)
+                return build(service_name, version, http=transport, static_discovery=True, cache_discovery=False)
             if self.config.credentials.auth_type == "Client":
                 creds = credentials.Credentials.from_authorized_user_info(self.config.credentials.dict())
             else:

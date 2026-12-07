@@ -74,6 +74,9 @@ class TasTransportTest(unittest.TestCase):
         text = b"body-only Drive fixture"
         listing = {
             "files": [
+                {"id": "vid", "name": "Fixture video", "mimeType": "application/vnd.google-apps.vid"},
+                {"id": "shortcut", "name": "Shortcut", "mimeType": "application/vnd.google-apps.shortcut"},
+                {"id": "restricted", "name": "Restricted", "mimeType": "text/plain", "capabilities": {"canDownload": False}},
                 {
                     "id": "fixture",
                     "name": "fixture.txt",
@@ -81,7 +84,7 @@ class TasTransportTest(unittest.TestCase):
                     "modifiedTime": "2024-01-01T00:00:00.000Z",
                     "mimeType": "text/plain",
                     "webViewLink": "https://drive.google.com/file/d/fixture/view",
-                }
+                },
             ]
         }
         with patch.object(
@@ -99,6 +102,7 @@ class TasTransportTest(unittest.TestCase):
         listing_url = urlsplit(send.call_args_list[0].args[0])
         self.assertEqual(listing_url.path, "/proxy/google-drive/drive/v3/files")
         self.assertEqual(parse_qs(listing_url.query)["q"], ["'selected' in parents and trashed = false"])
+        self.assertIn("capabilities(canDownload)", parse_qs(listing_url.query)["fields"][0])
         download_url = urlsplit(send.call_args_list[1].args[0])
         self.assertEqual(download_url.path, "/proxy/google-drive/drive/v3/files/fixture")
         self.assertTrue(send.call_args_list[1].kwargs["headers"]["range"].startswith("bytes=0-"))

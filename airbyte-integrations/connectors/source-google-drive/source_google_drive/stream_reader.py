@@ -156,6 +156,10 @@ class SourceGoogleDriveStreamReader(AbstractFileBasedStreamReader):
         # ignore prefix argument as it's legacy only and this is a new connector
         prefixes = self.get_prefixes_from_globs(globs)
 
+        proxy_mode = isinstance(self.config.credentials, TasProxyCredentials)
+        fields = "id, name, modifiedTime, mimeType, webViewLink, driveId, createdTime"
+        if proxy_mode:
+            fields += ", capabilities(canDownload)"
         folder_id_queue = [("", root_folder_id)]
         seen: Set[str] = set()
         while len(folder_id_queue) > 0:
@@ -169,7 +173,7 @@ class SourceGoogleDriveStreamReader(AbstractFileBasedStreamReader):
             request = service.files().list(
                 q=q,
                 pageSize=1000,
-                fields="nextPageToken, files(id, name, modifiedTime, mimeType, webViewLink, driveId, createdTime)",
+                fields=f"nextPageToken, files({fields})",
                 supportsAllDrives=True,
                 includeItemsFromAllDrives=True,
             )
@@ -191,9 +195,17 @@ class SourceGoogleDriveStreamReader(AbstractFileBasedStreamReader):
                             folder_id_queue.append((folder_name, new_file["id"]))
                         continue
                     else:
+                        original_mime_type = new_file["mimeType"]
+                        if proxy_mode and (
+                            new_file.get("capabilities", {}).get("canDownload") is False
+                            or (
+                                original_mime_type.startswith("application/vnd.google-apps.")
+                                and not self._is_exportable_document(original_mime_type)
+                            )
+                        ):
+                            continue
                         last_modified = datetime.strptime(new_file["modifiedTime"], "%Y-%m-%dT%H:%M:%S.%fZ")
                         created_at = datetime.strptime(new_file["createdTime"], "%Y-%m-%dT%H:%M:%S.%fZ")
-                        original_mime_type = new_file["mimeType"]
                         mime_type = (
                             self._get_export_mime_type(original_mime_type)
                             if self._is_exportable_document(original_mime_type)

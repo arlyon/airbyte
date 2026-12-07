@@ -1671,7 +1671,7 @@ definitions:
           $ref: "#/schemas/issue_history"
   base_requester:
     type: HttpRequester
-    url_base: https://api.linear.app/graphql
+    url_base: "{{ config['credentials']['proxy_url'] if config['credentials']['auth_type'] == 'TAS Proxy' else 'https://api.linear.app' }}/graphql"
     error_handler:
       type: DefaultErrorHandler
       backoff_strategies:
@@ -1750,6 +1750,9 @@ definitions:
       type: SelectiveAuthenticator
       authenticator_selection_path: ["credentials", "auth_type"]
       authenticators:
+        TAS Proxy:
+          type: BearerAuthenticator
+          api_token: "{{ config['credentials']['proxy_token'] }}"
         "API Key":
           type: ApiKeyAuthenticator
           api_token: "{{ config['credentials']['api_key'] }}"
@@ -1848,6 +1851,19 @@ spec:
         description: Choose how to authenticate to Linear.
         order: 0
         oneOf:
+          - type: object
+            title: TAS Proxy
+            required: [auth_type, proxy_url, proxy_token]
+            properties:
+              auth_type:
+                type: string
+                const: TAS Proxy
+              proxy_url:
+                type: string
+                pattern: '^https://[^/]+/proxy/linear$'
+              proxy_token:
+                type: string
+                airbyte_secret: true
           - type: object
             title: OAuth2.0
             required:

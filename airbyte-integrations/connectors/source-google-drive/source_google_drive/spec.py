@@ -92,6 +92,7 @@ class TasProxyCredentials(BaseModel):
         extra = "forbid"
 
     auth_type: Literal["TAS Proxy"] = Field("TAS Proxy", const=True)
+    proxy_url: str = Field(title="TAS proxy origin")
     proxy_token: str = Field(title="TAS proxy token", airbyte_secret=True, repr=False)
 
 

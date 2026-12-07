@@ -3,13 +3,20 @@
 #
 
 import io
+import json
+import logging
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import httplib2
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseDownload
+from source_google_drive.spec import SourceGoogleDriveSpec
+from source_google_drive.stream_reader import SourceGoogleDriveStreamReader
 from source_google_drive.tas_transport import TasTransport
+
+from airbyte_cdk.sources.file_based.file_based_stream_reader import FileReadMode
 
 
 class TasTransportTest(unittest.TestCase):
@@ -52,6 +59,49 @@ class TasTransportTest(unittest.TestCase):
         calls = self.client.request.call_args_list
         self.assertEqual([call.kwargs["headers"]["range"] for call in calls], ["bytes=0-2", "bytes=3-5"])
         self.assertTrue(all(call.args[0].startswith("https://tas.example/proxy/google-drive/drive/v3/files/fixture?") for call in calls))
+
+    def test_stock_reader_uses_the_saved_folder_and_reads_a_file(self):
+        reader = SourceGoogleDriveStreamReader()
+        reader.config = SourceGoogleDriveSpec.parse_obj(
+            {
+                "folder_url": "https://drive.google.com/drive/folders/selected",
+                "exclude_trashed_files": True,
+                "delivery_method": {"delivery_type": "use_records_transfer"},
+                "streams": [{"name": "files", "globs": ["**"], "format": {"filetype": "unstructured"}}],
+                "credentials": {"auth_type": "TAS Proxy", "proxy_url": "https://tas.example", "proxy_token": self.token},
+            }
+        )
+        text = b"body-only Drive fixture"
+        listing = {
+            "files": [
+                {
+                    "id": "fixture",
+                    "name": "fixture.txt",
+                    "createdTime": "2024-01-01T00:00:00.000Z",
+                    "modifiedTime": "2024-01-01T00:00:00.000Z",
+                    "mimeType": "text/plain",
+                    "webViewLink": "https://drive.google.com/file/d/fixture/view",
+                }
+            ]
+        }
+        with patch.object(
+            httplib2.Http,
+            "request",
+            side_effect=[
+                (httplib2.Response({"status": "200", "content-type": "application/json"}), json.dumps(listing).encode()),
+                (httplib2.Response({"status": "206", "content-range": f"bytes 0-{len(text) - 1}/{len(text)}"}), text),
+            ],
+        ) as send:
+            logger = logging.getLogger(__name__)
+            (file,) = reader.get_matching_files(["**"], None, logger)
+            with reader.open_file(file, FileReadMode.READ_BINARY, None, logger) as result:
+                self.assertEqual(result.read(), text)
+        listing_url = urlsplit(send.call_args_list[0].args[0])
+        self.assertEqual(listing_url.path, "/proxy/google-drive/drive/v3/files")
+        self.assertEqual(parse_qs(listing_url.query)["q"], ["'selected' in parents and trashed = false"])
+        download_url = urlsplit(send.call_args_list[1].args[0])
+        self.assertEqual(download_url.path, "/proxy/google-drive/drive/v3/files/fixture")
+        self.assertTrue(send.call_args_list[1].kwargs["headers"]["range"].startswith("bytes=0-"))
 
     def test_rejects_other_hosts_operations_and_redirects(self):
         for uri, method in [

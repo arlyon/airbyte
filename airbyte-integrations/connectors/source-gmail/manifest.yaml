@@ -409,9 +409,12 @@ definitions:
     authenticators:
       Client: "#/definitions/oauth_authenticator"
       Service: "#/definitions/jwt_profile_assertion_oauth_authenticator"
+      TAS Proxy:
+        type: BearerAuthenticator
+        api_token: "{{ config['credentials']['proxy_token'] }}"
   base_requester:
     type: HttpRequester
-    url_base: https://gmail.googleapis.com/gmail/v1/users/me/
+    url_base: "{{ config['credentials']['proxy_url'] if config['credentials']['auth_type'] == 'TAS Proxy' else 'https://gmail.googleapis.com' }}/gmail/v1/users/me/"
     authenticator: "#/definitions/authenticator"
     error_handler:
       type: DefaultErrorHandler
@@ -510,6 +513,19 @@ spec:
           Credentials for connecting to the Gmail API
         order: 0
         oneOf:
+          - title: TAS Proxy
+            type: object
+            required: [auth_type, proxy_url, proxy_token]
+            properties:
+              auth_type:
+                type: string
+                const: TAS Proxy
+              proxy_url:
+                type: string
+                pattern: '^https://[^/]+/proxy/gmail$'
+              proxy_token:
+                type: string
+                airbyte_secret: true
           - title: Authenticate via Google (OAuth)
             type: object
             required:

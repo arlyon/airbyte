@@ -122,7 +122,7 @@ class SourceGoogleDriveStreamReader(AbstractFileBasedStreamReader):
             if isinstance(self.config.credentials, TasProxyCredentials):
                 if (service_name, version) != ("drive", "v3"):
                     raise ValueError("TAS proxy supports only the Drive v3 client")
-                transport = TasTransport(os.environ.get("AIRBYTE_AUTH_PROXY_ORIGIN", ""), self.config.credentials.proxy_token)
+                transport = TasTransport(self.config.credentials.proxy_url, self.config.credentials.proxy_token)
                 return build(service_name, version, http=transport, static_discovery=True, cache_discovery=False)
             if self.config.credentials.auth_type == "Client":
                 creds = credentials.Credentials.from_authorized_user_info(self.config.credentials.dict())
